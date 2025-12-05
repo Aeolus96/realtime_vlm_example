@@ -8,11 +8,13 @@ Controls:
 - Press 'Q' to quit
 """
 
+import platform
 import sys
 import tempfile
 from abc import ABC, abstractmethod
 
 import cv2
+import torch
 
 
 # ============================================================================
@@ -155,7 +157,9 @@ class Qwen2VLModel(VisionModel):
             padding=True,
             return_tensors="pt",
         )
-        inputs = inputs.to("cuda")
+        # Automatically use GPU if available, otherwise fall back to CPU
+        device = "cuda" if torch.cuda.is_available() else "cpu"
+        inputs = inputs.to(device)
 
         # Generate output
         generated_ids = self.model.generate(**inputs, max_new_tokens=128)
@@ -172,8 +176,35 @@ class Qwen2VLModel(VisionModel):
 # ============================================================================
 # Uncomment the model you want to use. Only one should be uncommented.
 
-# model = LFM2VLModel()
-model = Qwen2VLModel()
+model = LFM2VLModel()
+# model = Qwen2VLModel()
+
+# ============================================================================
+# CAMERA DEVICE SELECTION
+# ============================================================================
+# Automatically detect camera based on operating system
+# For Linux/Mac: Uses /dev/video0 by default
+# For Windows: Auto-detects using device index (usually 0)
+
+
+def get_camera_device():
+    """
+    Automatically detect and return the appropriate camera device.
+    - Windows: Returns device index (usually 0)
+    - Linux/Mac: Returns device path (e.g., '/dev/video0')
+    """
+    system = platform.system()
+
+    if system == "Windows":
+        # Windows uses device index (0 is the default camera)
+        return 0
+    else:
+        # Linux and macOS use /dev/video0
+        return "/dev/video0"
+
+
+# Set the camera device
+CAMERA_DEVICE = get_camera_device()
 
 # ============================================================================
 # Common Message Definition
@@ -193,13 +224,14 @@ def main():
     # Load the selected model
     model.load()
 
-    # Open the webcam
+    # Open the webcam using the automatically detected camera device
     print("Opening webcam...")
-    cap = cv2.VideoCapture("/dev/video0")
+    cap = cv2.VideoCapture(CAMERA_DEVICE)
 
     if not cap.isOpened():
-        print("ERROR: Could not open webcam at /dev/video0")
-        print("Make sure your webcam is connected and the device exists.")
+        print("ERROR: Could not open webcam")
+        print(f"Camera device: {CAMERA_DEVICE}")
+        print("Make sure your webcam is connected and enabled.")
         sys.exit(1)
 
     # Set webcam resolution (adjust if needed)
@@ -207,6 +239,7 @@ def main():
     cap.set(cv2.CAP_PROP_FRAME_HEIGHT, 480)
 
     print("✓ Webcam opened")
+
     print("\nInstructions:")
     print("- Press SPACE to analyze the current frame")
     print("- Press 'Q' to quit\n")
